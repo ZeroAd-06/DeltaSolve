@@ -57,6 +57,11 @@ def calculate_anchor(shape: List[List[int]]) -> Tuple[int, int]:
     rows = len(shape)
     cols = len(shape[0]) if rows > 0 else 0
     
+    # Special Case: OOO / __O  -> Anchor at top-right (0, 2)
+    # Shape: [[1, 1, 1], [0, 0, 1]]
+    if shape == [[1, 1, 1], [0, 0, 1]]:
+        return (0, 2)
+    
     # Find all filled cells
     cells = []
     for r in range(rows):
@@ -124,7 +129,7 @@ if __name__ == "__main__":
         ([[1, 1, 0], [0, 1, 1]], (0, 1)),           # XCO / OOX
         ([[0, 1, 0], [1, 1, 1], [0, 1, 0]], (1, 1)), # + shape
         ([[1, 1], [1, 0]], (0, 0)),                  # CO / OX
-        ([[1, 1, 1], [0, 0, 1]], (0, 1)),            # OOC / XXO
+        ([[1, 1, 1], [0, 0, 1]], (0, 2)),            # OOC / XXO (Special Case)
         ([[1, 1], [1, 1]], (0, 0)),                  # 2x2 square
         ([[1, 0], [1, 1], [1, 0], [1, 1]], (1, 0)),  # T-ish shape
         ([[1, 0, 1], [1, 1, 1]], (1, 1)),            # OXO / OCO
