@@ -66,6 +66,61 @@ async def _recognize_text_async(image_path: str, language_tag: str = "zh-Hans-CN
     return lines
 
 
+async def _recognize_text_with_bounds_async(image_path: str, language_tag: str = "zh-Hans-CN") -> list[tuple[str, tuple[int, int, int, int]]]:
+    """
+    Perform OCR and return text with bounding boxes.
+    Returns: List of (text, (x, y, w, h))
+    """
+    language = Language(language_tag)
+    if not OcrEngine.is_language_supported(language):
+        engine = OcrEngine.try_create_from_user_profile_languages()
+        if engine is None:
+            raise RuntimeError("No OCR language available")
+    else:
+        engine = OcrEngine.try_create_from_language(language)
+    
+    software_bitmap = await _load_image_as_software_bitmap(image_path)
+    result = await engine.recognize_async(software_bitmap)
+    
+    results = []
+    for line in result.lines:
+        # Windows OCR often adds spaces between Chinese characters, e.g. "重 置"
+        # We strip spaces for matching, similar to detect_game_text
+        line_text = line.text.replace(" ", "")
+        
+        if not line.words:
+            continue
+            
+        # Calculate union bounding box of all words in the line
+        min_x = float('inf')
+        min_y = float('inf')
+        max_x = float('-inf')
+        max_y = float('-inf')
+        
+        for word in line.words:
+            rect = word.bounding_rect
+            # rect has x, y, width, height
+            x, y, w, h = rect.x, rect.y, rect.width, rect.height
+            
+            if x < min_x: min_x = x
+            if y < min_y: min_y = y
+            if x + w > max_x: max_x = x + w
+            if y + h > max_y: max_y = y + h
+            
+        # If valid bounds found
+        if min_x != float('inf'):
+            union_w = max_x - min_x
+            union_h = max_y - min_y
+            bbox = (int(min_x), int(min_y), int(union_w), int(union_h))
+            results.append((line_text, bbox))
+            
+    return results
+
+def recognize_text_with_bounds(image_path: str, language_tag: str = "zh-Hans-CN") -> list[tuple[str, tuple[int, int, int, int]]]:
+    """Synchronous wrapper for text with bounds."""
+    return asyncio.run(_recognize_text_with_bounds_async(image_path, language_tag))
+
+
 def recognize_text(image_path: str, language_tag: str = "zh-Hans-CN") -> list[str]:
     """
     Perform OCR on an image and return recognized text lines (synchronous wrapper).
