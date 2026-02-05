@@ -3,9 +3,13 @@ import time
 import threading
 import pyautogui # type: ignore
 from pathlib import Path
-from PySide6.QtWidgets import QApplication, QWidget, QPushButton, QVBoxLayout, QLabel, QCheckBox, QHBoxLayout
-from PySide6.QtCore import Qt, QTimer, Signal, QObject
-from PySide6.QtGui import QFont, QColor, QPalette
+from PySide6.QtWidgets import QApplication, QWidget, QPushButton, QVBoxLayout, QLabel, QCheckBox, QHBoxLayout, QGraphicsOpacityEffect, QSystemTrayIcon, QMenu
+from PySide6.QtCore import Qt, QTimer, Signal, QObject, QUrl, QPropertyAnimation, QEasingCurve
+from PySide6.QtGui import QFont, QColor, QPalette, QPixmap, QIcon, QAction, QDesktopServices
+from PySide6.QtMultimedia import QSoundEffect
+import random
+import os
+import pygame
 
 # Improve high-DPI display
 # Improve high-DPI display
@@ -34,7 +38,18 @@ from anchor_calculator import calculate_anchor
 from solver import solve
 from window_capture import capture_screen
 from automation import drag_and_rotate, click_at
+from meme_solver import MemeSolverWorker
 import ctypes
+
+
+def get_resource_path(relative_path):
+    """ Get absolute path to resource, works for dev and for PyInstaller """
+    try:
+        # PyInstaller creates a temp folder and stores path in _MEIPASS
+        base_path = sys._MEIPASS
+    except AttributeError:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
 
 def get_foreground_process_name():
     """Get the process name of the current foreground window."""
@@ -159,9 +174,124 @@ class SolverWorker(QObject):
             traceback.print_exc()
             self.finished.emit(False, f"错误: {str(e)}")
 
-class OverlayWindow(QWidget):
+from PySide6.QtCore import QParallelAnimationGroup, QSequentialAnimationGroup, QRect
+
+class MemeEffectWindow(QWidget):
+    """Window for displaying meme failure effects with impact."""
     def __init__(self):
         super().__init__()
+        self.setWindowFlags(Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents) # Click through
+        
+        # Ghost label for shockwave effect
+        self.ghost_label = QLabel(self)
+        self.ghost_label.setScaledContents(True)
+        self.ghost_label.setStyleSheet("background: transparent;")
+        
+        # Main label
+        self.label = QLabel(self)
+        self.label.setScaledContents(True)
+        self.label.setStyleSheet("background: transparent;")
+        
+        # Effects
+        self.opacity_effect = QGraphicsOpacityEffect(self)
+        self.setGraphicsEffect(self.opacity_effect)
+        
+        self.ghost_opacity = QGraphicsOpacityEffect(self.ghost_label)
+        self.ghost_label.setGraphicsEffect(self.ghost_opacity)
+
+    def show_effect(self, rect_tuple, image_path):
+        x, y, w, h = rect_tuple
+        
+        # Load pixmap
+        pixmap = QPixmap(str(image_path))
+        self.label.setPixmap(pixmap)
+        self.ghost_label.setPixmap(pixmap)
+        
+        # Set initial state
+        self.setGeometry(x - int(w*0.5), y - int(h*0.5), w * 2, h * 2) # Larger canvas for expansion
+        
+        # Center the content initially matches the target rect (relative to canvas)
+        # Canvas is at (x-w/2, y-h/2). Top-left is (w/2, h/2) relative?
+        # Let's simplify: Set window exactly at x,y,w,h first.
+        # But we need to expand OUTSIDE bounds.
+        # So we set window larger.
+        margin = 100
+        self.setGeometry(x - margin, y - margin, w + margin*2, h + margin*2)
+        
+        base_rect = QRect(margin, margin, w, h)
+        self.label.setGeometry(base_rect)
+        self.ghost_label.setGeometry(base_rect)
+        
+        self.opacity_effect.setOpacity(1.0)
+        self.ghost_opacity.setOpacity(0.5)
+        self.show()
+        
+        # Animation Group
+        self.group = QParallelAnimationGroup()
+        
+        # 1. Main Impact (Pop: 1.0 -> 1.1 -> 1.0)
+        # Using Geometry animation on label
+        anim_pop = QSequentialAnimationGroup()
+        
+        pop_out = QPropertyAnimation(self.label, b"geometry")
+        pop_out.setDuration(50)
+        pop_out.setStartValue(base_rect)
+        pop_out.setEndValue(base_rect.adjusted(-10, -10, 10, 10)) # Expand 10px
+        pop_out.setEasingCurve(QEasingCurve.OutQuad)
+        
+        pop_in = QPropertyAnimation(self.label, b"geometry")
+        pop_in.setDuration(100)
+        pop_in.setStartValue(base_rect.adjusted(-10, -10, 10, 10))
+        pop_in.setEndValue(base_rect)
+        pop_in.setEasingCurve(QEasingCurve.OutBounce)
+        
+        anim_pop.addAnimation(pop_out)
+        anim_pop.addAnimation(pop_in)
+        
+        # 2. Ghost Shockwave (Expand significantly and fade)
+        anim_ghost = QParallelAnimationGroup()
+        
+        ghost_geo = QPropertyAnimation(self.ghost_label, b"geometry")
+        ghost_geo.setDuration(200)
+        ghost_geo.setStartValue(base_rect)
+        ghost_geo.setEndValue(base_rect.adjusted(-100, -100, 100, 100)) # Expand 100px
+        ghost_geo.setEasingCurve(QEasingCurve.OutExpo)
+        
+        ghost_fade = QPropertyAnimation(self.ghost_opacity, b"opacity")
+        ghost_fade.setDuration(200)
+        ghost_fade.setStartValue(0.6)
+        ghost_fade.setEndValue(0.0)
+        
+        anim_ghost.addAnimation(ghost_geo)
+        anim_ghost.addAnimation(ghost_fade)
+        
+        # 3. Main Fade Out (Delayed)
+        anim_fade = QSequentialAnimationGroup()
+        anim_fade.addPause(500) # Keep visible for 0.5s total (including pop)
+        
+        fade_out = QPropertyAnimation(self.opacity_effect, b"opacity")
+        fade_out.setDuration(300)
+        fade_out.setStartValue(1.0)
+        fade_out.setEndValue(0.0)
+        
+        anim_fade.addAnimation(fade_out)
+        
+        self.group.addAnimation(anim_pop)
+        self.group.addAnimation(anim_ghost)
+        self.group.addAnimation(anim_fade)
+        
+        self.group.start()
+        
+        # Hide after finish (Total time approx 1000ms)
+        QTimer.singleShot(1100, self.hide)
+
+
+class OverlayWindow(QWidget):
+    def __init__(self, meme_mode=False):
+        super().__init__()
+        self.meme_mode = meme_mode
         self.setWindowFlags(Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
         
@@ -170,10 +300,28 @@ class OverlayWindow(QWidget):
         self.auto_solve_active = False # Checkbox state
         self.first_show = True
 
+        # Audio (Meme Mode)
+        self.bgm_effect = None
+        self.sfx_effect = None
+        self.effect_window = None
+        
+        if self.meme_mode:
+            self.init_audio()
+            self.effect_window = MemeEffectWindow()
+
         self.init_ui()
         
         # Worker
-        self.worker = SolverWorker()
+        if self.meme_mode:
+            assets_dir = get_resource_path('assets')
+            self.worker = MemeSolverWorker(assets_dir)
+            self.worker.meme_attempt_update.connect(self.on_meme_attempt)
+            self.worker.meme_phrase_update.connect(self.on_meme_phrase)
+            self.worker.request_audio_fail.connect(self.play_fail_sound)
+            self.worker.request_overlay_fail.connect(self.show_fail_overlay)
+        else:
+            self.worker = SolverWorker()
+            
         self.worker.progress_update.connect(self.update_status)
         self.worker.finished.connect(self.on_solve_finished)
         
@@ -181,6 +329,22 @@ class OverlayWindow(QWidget):
         self.monitor_timer = QTimer(self)
         self.monitor_timer.timeout.connect(self.monitor_loop)
         self.monitor_timer.start(500) # 0.5s interval for faster response
+
+    def init_audio(self):
+        try:
+            pygame.mixer.init()
+            # Init BGM
+            bgm_path = get_resource_path(os.path.join('assets', 'meme', 'bgm.mp3'))
+            self.bgm_sound = pygame.mixer.Sound(bgm_path)
+            self.bgm_sound.set_volume(0.5)
+
+            # Init SFX
+            sfx_path = get_resource_path(os.path.join('assets', 'meme', 'fail.mp3'))
+            self.sfx_sound = pygame.mixer.Sound(sfx_path)
+            self.sfx_sound.set_volume(1.0)
+            
+        except Exception as e:
+            print(f"Audio Init Error: {e}")
 
     def init_ui(self):
         # Styles
@@ -218,32 +382,54 @@ class OverlayWindow(QWidget):
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         
+        # Removed fail_image_label from here as it's now in MemeEffectWindow
+        
         self.container = QWidget()
         self.container.setObjectName("container")
         self.main_layout.addWidget(self.container)
         
         self.layout = QVBoxLayout(self.container)
-        self.layout.setContentsMargins(2, 2, 2, 2)
+        self.layout.setContentsMargins(5, 5, 5, 5) # Slightly more padding
         self.layout.setSpacing(2)
 
         # UI Elements
         self.status = QLabel("检测中小游戏...")
         self.status.setAlignment(Qt.AlignCenter)
+        self.status.setWordWrap(True)
         self.status.hide() # Hidden by default, shown when solving
+        
+        if self.meme_mode:
+            font = QFont("Microsoft YaHei", 12, QFont.Bold)
+            self.status.setFont(font)
+            self.status.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+            
         self.layout.addWidget(self.status)
+        
+        # Meme Phrase
+        if self.meme_mode:
+            self.phrase_label = QLabel("")
+            self.phrase_label.setStyleSheet("color: #ccc; font-size: 12px; font-weight: normal;")
+            self.phrase_label.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+            self.phrase_label.setWordWrap(True)
+            self.phrase_label.hide()
+            self.layout.addWidget(self.phrase_label)
         
         # Button + Checkbox Layout
         self.btn_layout = QHBoxLayout()
         
-        self.btn_solve = QPushButton("自动求解")
+        btn_text = "开始尝试" if self.meme_mode else "自动求解"
+        self.btn_solve = QPushButton(btn_text)
         self.btn_solve.setCursor(Qt.PointingHandCursor)
         self.btn_solve.clicked.connect(self.start_cleanup_countdown)
         self.btn_layout.addWidget(self.btn_solve)
         
-        self.cb_auto = QCheckBox("自动")
-        self.cb_auto.setToolTip("下次自动激活")
-        self.cb_auto.stateChanged.connect(self.on_cb_auto_changed)
-        self.btn_layout.addWidget(self.cb_auto)
+        if not self.meme_mode:
+            self.cb_auto = QCheckBox("自动")
+            self.cb_auto.setToolTip("下次自动激活")
+            self.cb_auto.stateChanged.connect(self.on_cb_auto_changed)
+            self.btn_layout.addWidget(self.cb_auto)
+        else:
+            self.cb_auto = None
         
         self.layout.addLayout(self.btn_layout)
         
@@ -276,7 +462,8 @@ class OverlayWindow(QWidget):
         y = int(unit * 0.7)
         
         self.setGeometry(x, y, win_w, win_h)
-        self.setFixedSize(win_w, win_h)
+        self.setFixedSize(win_w, win_h) 
+
 
     def monitor_loop(self):
         if self.is_solving:
@@ -306,10 +493,12 @@ class OverlayWindow(QWidget):
                 self.update_position()
                 # self.status.setText("发现小游戏") # Removed as requested
                 self.status.hide() 
+                if self.meme_mode:
+                    self.phrase_label.hide()
                 self.btn_solve.show()
-                self.cb_auto.show()
+                if self.cb_auto: self.cb_auto.show()
                 
-                if self.auto_solve_active:
+                if self.auto_solve_active and not self.meme_mode:
                     self.start_cleanup_countdown()
         else:
             # Hide if not seen for 10 seconds
@@ -323,9 +512,11 @@ class OverlayWindow(QWidget):
         
         # Clear layout for solving state
         self.btn_solve.hide()
-        self.cb_auto.hide()
+        if self.cb_auto: self.cb_auto.hide()
         
         self.status.show() 
+        if self.meme_mode:
+            self.phrase_label.show()
         self.cancel_label.show()
         
         self.countdown_val = 1
@@ -344,25 +535,72 @@ class OverlayWindow(QWidget):
             self.cancel_label.hide()
             self.start_solving()
 
+    def stop_solving(self):
+        if not self.is_solving: return
+        self.is_solving = False
+        self.status.setText("已停止")
+        if self.meme_mode and self.bgm_sound:
+            self.bgm_sound.stop()
+            
+        # Ideally we should terminate thread or set flag
+        # For this simple app, we might rely on forceful exit or logic check
+        # But allow restart?
+        self.btn_solve.setText("自动求解" if not self.meme_mode else "开始尝试")
+        # To truly stop worker loop (especially meme loop), need a flag
+        # We didn't implement 'stop' flag in worker.
+        # But this stops UI state.
+
     def start_solving(self):
         self.status.setText("求解中...")
+        
+        if self.meme_mode and self.bgm_sound:
+            self.bgm_sound.play(loops=-1)
+            
         thread = threading.Thread(target=self.worker.run)
         thread.daemon = True
         thread.start()
 
     def update_status(self, text):
         self.status.setText(text)
+        
+    def on_meme_attempt(self, count):
+        self.status.setText(f"正在尝试第{count}次...")
+        
+    def on_meme_phrase(self, text):
+        self.phrase_label.setText(text)
+        
+    def play_fail_sound(self):
+        if self.meme_mode and self.sfx_sound:
+            self.sfx_sound.play()
+
+    def show_fail_overlay(self, item_rect):
+        # Pick random image
+        try:
+            meme_dir = Path(get_resource_path(os.path.join('assets', 'meme', 'failures')))
+            images = list(meme_dir.glob("*")) # all files
+            if images:
+                img_path = random.choice(images)
+                if self.effect_window:
+                    self.effect_window.show_effect(item_rect, img_path)
+        except Exception as e:
+            print(f"Overlay Error: {e}")
 
     def on_solve_finished(self, success, msg):
+        if self.meme_mode and self.bgm_sound:
+            self.bgm_sound.stop()
+            
         self.status.setText(msg)
         if success:
             # Step 12: Finish
             QTimer.singleShot(2000, self.finish_sequence)
         else:
+            # Just reset state here if it failed finally
+            # But Meme Mode usually keeps going until success or huge failure
             self.is_solving = False
             self.status.hide()
+            if self.meme_mode: self.phrase_label.hide()
             self.btn_solve.show()
-            self.cb_auto.show()
+            if self.cb_auto: self.cb_auto.show()
 
     def finish_sequence(self):
         # Click center
@@ -373,9 +611,10 @@ class OverlayWindow(QWidget):
         self.hide()
         self.is_solving = False
         self.btn_solve.show()
-        self.cb_auto.show()
+        if self.cb_auto: self.cb_auto.show()
         self.status.setText("检测中小游戏...")
         self.status.hide()
+        if self.meme_mode: self.phrase_label.hide()
         
         # Pause monitoring for 1 seconds
         self.monitor_timer.stop()
@@ -390,17 +629,66 @@ class OverlayWindow(QWidget):
             self.countdown_timer.stop()
             self.is_solving = False
             self.btn_solve.show()
-            self.cb_auto.show()
+            if self.cb_auto: self.cb_auto.show()
             self.cancel_label.hide()
             self.status.hide()
-            # self.status.setText("已取消")
+            if self.meme_mode: self.phrase_label.hide()
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = OverlayWindow()
-    # Don't show initially, wait for monitor loop
-    # But for debugging, show it
-    # window.show()
-    # window.update_position()
+    import signal
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     
+    meme_mode = "-meme" in sys.argv
+    app = QApplication(sys.argv)
+    
+    # System Tray Icon
+    app.setQuitOnLastWindowClosed(False) # Keep running when window hidden
+    
+    icon_path = get_resource_path(os.path.join('assets', 'icon.png'))
+    if not os.path.exists(icon_path):
+        # Fallback if icon not found
+        print(f"Icon not found at {icon_path}")
+        # Try to find any png in assets
+        pass
+
+    tray_icon = QSystemTrayIcon(QIcon(icon_path), app)
+    tray_icon.setToolTip("DeltaSolve")
+    
+    # Menu
+    menu = QMenu()
+    
+    # Label Action (disabled)
+    ver_action = QAction("DeltaSolve v0.1.0", menu)
+    ver_action.setEnabled(False)
+    menu.addAction(ver_action)
+    
+    # Link Action
+    link_action = QAction("by Z_06", menu)
+    link_action.triggered.connect(lambda: QDesktopServices.openUrl(QUrl("https://github.com/ZeroAd-06/DeltaSolve")))
+    menu.addAction(link_action)
+    
+    menu.addSeparator()
+    
+    # Quit Action
+    quit_action = QAction("退出", menu)
+    quit_action.triggered.connect(app.quit)
+    menu.addAction(quit_action)
+    
+    tray_icon.setContextMenu(menu)
+    tray_icon.show()
+    
+    window = OverlayWindow(meme_mode=meme_mode)
+    
+    # Optional: Click tray icon to show/hide
+    def on_tray_activated(reason):
+        if reason == QSystemTrayIcon.Trigger:
+            if window.isHidden():
+                window.show()
+                window.update_position()
+                window.activateWindow()
+            else:
+                window.hide()
+    
+    tray_icon.activated.connect(on_tray_activated)
+
     sys.exit(app.exec())
