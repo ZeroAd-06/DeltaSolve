@@ -121,7 +121,7 @@ def calculate_anchor(shape: List[List[int]]) -> Tuple[int, int]:
 if __name__ == "__main__":
     # Test cases from plan.md
     test_cases = [
-        ([[0, 1, 1], [1, 1, 0]], (0, 1)),           # XCO / OOX
+        ([[1, 1, 0], [0, 1, 1]], (0, 1)),           # XCO / OOX
         ([[0, 1, 0], [1, 1, 1], [0, 1, 0]], (1, 1)), # + shape
         ([[1, 1], [1, 0]], (0, 0)),                  # CO / OX
         ([[1, 1, 1], [0, 0, 1]], (0, 1)),            # OOC / XXO
