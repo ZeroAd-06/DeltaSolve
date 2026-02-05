@@ -91,11 +91,13 @@ def detect_piece_shape(piece_img: np.ndarray) -> List[List[int]]:
     approx = cv2.approxPolyDP(cnt, epsilon, True)
     
     # Special case: 4 vertices AND roughly square aspect ratio = 2x2
-    # (no 1x1 or 3x3 exists, but 3x1 rectangle also has 4 vertices)
     if len(approx) == 4 and 0.7 < bw / bh < 1.3:
-        return [[1, 1], [1, 1]]
+        # Estimate cell size for 2x2
+        cell_size = int(bw / 2)
+        return [[1, 1], [1, 1]], (bx, by), cell_size
     
     # Calculate edge lengths from polygon vertices
+    # ... (code matches previous step) ...
     points = [tuple(p[0]) for p in approx]
     edge_lengths = []
     
@@ -137,7 +139,7 @@ def detect_piece_shape(piece_img: np.ndarray) -> List[List[int]]:
             row_data.append(1 if fill > 0.3 else 0)
         shape.append(row_data)
     
-    return shape
+    return shape, (bx, by), cell_size
 
 
 def detect_all_pieces(image_path: str) -> List[Dict[str, Any]]:
@@ -148,7 +150,7 @@ def detect_all_pieces(image_path: str) -> List[Dict[str, Any]]:
         image_path: Path to the screenshot image.
     
     Returns:
-        List of dicts with 'color', 'shape', and 'bbox' keys.
+        List of dicts with 'color', 'shape', 'bbox', 'shape_offset', and 'cell_size' keys.
     """
     img = cv2.imread(str(image_path))
     if img is None:
@@ -161,12 +163,14 @@ def detect_all_pieces(image_path: str) -> List[Dict[str, Any]]:
         piece_img = img[y:y+h, x:x+w]
         
         color = detect_piece_color(piece_img)
-        shape = detect_piece_shape(piece_img)
+        shape, offset, cell_size = detect_piece_shape(piece_img)
         
         results.append({
             'color': color,
             'shape': shape,
-            'bbox': (x, y, w, h)
+            'bbox': (x, y, w, h),
+            'shape_offset': offset,
+            'cell_size': cell_size
         })
     
     return results
