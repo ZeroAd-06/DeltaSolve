@@ -34,6 +34,32 @@ from anchor_calculator import calculate_anchor
 from solver import solve
 from window_capture import capture_screen
 from automation import drag_and_rotate, click_at
+import ctypes
+
+def get_foreground_process_name():
+    """Get the process name of the current foreground window."""
+    try:
+        hwnd = windll.user32.GetForegroundWindow()
+        if not hwnd: return None
+        
+        pid = ctypes.c_ulong()
+        windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        
+        # PROCESS_QUERY_INFORMATION (0x0400) | PROCESS_VM_READ (0x0010)
+        process = windll.kernel32.OpenProcess(0x0400 | 0x0010, False, pid)
+        if not process: return None
+        
+        buf = ctypes.create_unicode_buffer(512)
+        # GetModuleBaseNameW (nSize is in characters)
+        if windll.psapi.GetModuleBaseNameW(process, 0, buf, len(buf)):
+            name = buf.value
+        else:
+            name = None
+            
+        windll.kernel32.CloseHandle(process)
+        return name
+    except Exception:
+        return None
 
 class SolverWorker(QObject):
     """Worker for running solver logic in background"""
@@ -124,7 +150,7 @@ class SolverWorker(QObject):
                 
                 # 4. Perform Drag
                 drag_and_rotate(src_x, src_y, dst_x, dst_y, rotation)
-                time.sleep(0.5)
+                time.sleep(0.1)
 
             self.finished.emit(True, "完成")
             
@@ -154,7 +180,7 @@ class OverlayWindow(QWidget):
         # Monitor timer (background screenshot)
         self.monitor_timer = QTimer(self)
         self.monitor_timer.timeout.connect(self.monitor_loop)
-        self.monitor_timer.start(2000) # 2s interval
+        self.monitor_timer.start(500) # 0.5s interval for faster response
 
     def init_ui(self):
         # Styles
@@ -256,6 +282,17 @@ class OverlayWindow(QWidget):
         if self.is_solving:
             return
 
+        # Check Focus
+        fg_process = get_foreground_process_name()
+        # Only active if Game or Logic (Python/IDE) is focused
+        allowed_apps = ["Enfield.exe", "python.exe", "pycharm64.exe"]
+        
+        # If we can get the process name, and it is NOT in our allowed list, hide/pause
+        if fg_process and fg_process not in allowed_apps:
+            if not self.isHidden():
+                self.hide()
+            return
+
         # Capture and Detect
         img_path = "monitor.png"
         capture_screen(img_path)
@@ -291,7 +328,7 @@ class OverlayWindow(QWidget):
         self.status.show() 
         self.cancel_label.show()
         
-        self.countdown_val = 3
+        self.countdown_val = 1
         self.status.setText(f"{self.countdown_val}秒后求解")
         
         self.countdown_timer = QTimer(self)
@@ -340,12 +377,12 @@ class OverlayWindow(QWidget):
         self.status.setText("检测中小游戏...")
         self.status.hide()
         
-        # Pause monitoring for 5 seconds
+        # Pause monitoring for 1 seconds
         self.monitor_timer.stop()
-        QTimer.singleShot(5000, self.resume_monitoring)
+        QTimer.singleShot(1000, self.resume_monitoring)
 
     def resume_monitoring(self):
-        self.monitor_timer.start(2000)
+        self.monitor_timer.start(500)
 
     def mousePressEvent(self, event):
         # Allow clicking to cancel during countdown (optional)

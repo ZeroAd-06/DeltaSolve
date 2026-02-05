@@ -14,9 +14,9 @@ mouse = MouseController()
 keyboard = KeyboardController()
 
 # Configuration
-MOVE_DURATION = 0.5  # seconds for mouse movement
-ACTION_DELAY = 0.2   # seconds between actions
-CLICK_DELAY = 0.1    # seconds holding click
+MOVE_DURATION = 0.15  # seconds for mouse movement
+ACTION_DELAY = 0.05   # seconds between actions
+CLICK_DELAY = 0.05    # seconds holding click
 
 def ease_out_quad(t):
     """Quadratic easing out: t * (2 - t)"""
