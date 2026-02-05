@@ -25,23 +25,61 @@ def rotate_shape_90(shape: List[List[int]]) -> List[List[int]]:
     return rotated
 
 
-def get_rotations(shape: List[List[int]]) -> List[Tuple[List[List[int]], int]]:
-    """Get all unique rotations of a shape with rotation count."""
-    rotations = [(shape, 0)]
-    current = shape
+def get_rotations_with_anchors(shape: List[List[int]], initial_anchor: Tuple[int, int]) -> List[Tuple[List[List[int]], int, Tuple[int, int]]]:
+    """
+    Get all unique rotations of a shape with rotation count and transformed anchor.
+    
+    Args:
+        shape: Base shape
+        initial_anchor: (r, c) anchor for the base shape
+        
+    Returns:
+        List of tuples: (rotated_shape, rotation_count, rotated_anchor)
+    """
+    # List to store results: [(shape, count, anchor)]
+    results = []
+    
+    current_shape = shape
+    current_anchor = initial_anchor
+    
+    # Store unique shapes we've seen to avoid duplicates (e.g. for symmetric pieces)
+    # However, if the ANCHOR is different but shape is same, is it a different piece?
+    # Solver places the *anchor* at grid positions.
+    # If shape is identical but anchor is different (e.g. symmetric shape, different handle),
+    # it corresponds to a different placement logic relative to the mouse cursor.
+    # BUT for the SOLVER, we just need to find A placement.
+    # If shape is Symmetric, placing Anchor A at Grid G1 covers pixels P.
+    # Placing Anchor B at Grid G2 might cover same pixels P.
+    # So effectively, if we deduplicate by SHAPE only, we are fine for finding *a* solution,
+    # assuming the solver iterates all grid positions for the anchor.
+    #
+    # Constraint: "Anchor points are decided at creation".
+    # User implies we must use the transformed anchor.
+    # Even if we deduplicate shapes, we must associate the correct transformed anchor with that rotation.
+    
+    # Rotation 0
+    results.append((current_shape, 0, current_anchor))
+    known_shapes = [current_shape]
     
     for rot in range(1, 4):
-        current = rotate_shape_90(current)
-        # Check if this rotation is unique
-        is_unique = True
-        for existing, _ in rotations:
-            if existing == current:
-                is_unique = False
-                break
-        if is_unique:
-            rotations.append((current, rot))
-    
-    return rotations
+        # Calculate new anchor BEFORE overwriting current_shape's dims
+        old_rows = len(current_shape)
+        
+        # Transform anchor: (r, c) -> (c, rows - 1 - r)
+        next_anchor_r = current_anchor[1]
+        next_anchor_c = old_rows - 1 - current_anchor[0]
+        next_anchor = (next_anchor_r, next_anchor_c)
+        
+        # Rotate shape
+        current_shape = rotate_shape_90(current_shape)
+        current_anchor = next_anchor
+
+        # Check uniqueness
+        if current_shape not in known_shapes:
+            known_shapes.append(current_shape)
+            results.append((current_shape, rot, current_anchor))
+            
+    return results
 
 
 def can_place(
@@ -186,11 +224,16 @@ def solve(
     for i, piece in enumerate(pieces):
         shape = piece['shape']
         color = piece['color']
-        rotations = get_rotations(shape)
+        # Calculate anchor ONCE for the base shape
+        base_anchor = calculate_anchor(shape)
+        
+        # Get rotations with transformed anchors
+        rotations = get_rotations_with_anchors(shape, base_anchor)
+        
         piece_rotations.append({
             'idx': i,
             'color': color,
-            'rotations': rotations  # [(shape, rot_count), ...]
+            'rotations': rotations  # [(shape, rot_count, anchor), ...]
         })
     
     placements = []
@@ -204,9 +247,9 @@ def solve(
         color = piece['color']
         
         # Try each rotation
-        for rotated_shape, rot_count in piece['rotations']:
-            # Calculate anchor for rotated shape
-            anchor_offset = calculate_anchor(rotated_shape)
+        for rotated_shape, rot_count, anchor_offset in piece['rotations']:
+            # Use the pre-calculated transformed anchor
+            # anchor_offset = calculate_anchor(rotated_shape) # REMOVED: incorrect re-calculation
             
             # Try each grid position
             for r in range(rows):
