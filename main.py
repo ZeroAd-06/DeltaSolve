@@ -62,18 +62,34 @@ class SolverWorker(QObject):
             # Our solver expects: requirements[color] = {'row': [counts...], 'col': [counts...]}
             
             # Remap detected keys ('request_per_row/col') to solver keys ('row/col')
+            # User confirmed swapping is needed:
+            # 'request_per_col' (from left) -> solver 'row'
+            # 'request_per_row' (from above) -> solver 'col'
             solver_requirements = {}
             for color, reqs in requirements.items():
                 solver_requirements[color] = {
-                    'row': reqs['request_per_row'],
-                    'col': reqs['request_per_col']
+                    'row': reqs['request_per_col'],
+                    'col': reqs['request_per_row']
                 }
 
             self.progress_update.emit("正在求解...")
             solutions = solve(grid_info.rows, grid_info.cols, prefilled, pieces, solver_requirements)
             
             if not solutions:
-                self.finished.emit(False, "未找到解法")
+                # Dump debug data
+                debug_data = {
+                    'rows': grid_info.rows,
+                    'cols': grid_info.cols,
+                    'prefilled_blocks': prefilled,
+                    'requirements': requirements,
+                    'pieces': pieces,
+                    'grid_bbox': grid_info.bbox
+                }
+                import yaml
+                with open("debug_solve.yaml", "w") as f:
+                    yaml.dump(debug_data, f)
+                    
+                self.finished.emit(False, "未找到解法 (数据已保存)")
                 return
 
             self.progress_update.emit("正在执行...")

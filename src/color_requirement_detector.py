@@ -50,8 +50,9 @@ def detect_color_requirements(
     
     # Scale indicator region based on cell size (which scales with resolution)
     # cell_size = min(width/16, height/9) * 0.733, indicator region ~80% of cell size
+    # User reported 6 indicators extending beyond range. Increased from 0.85 to 2.0.
     cell_size = min(width / 16, height / 9) * 0.733
-    indicator_size = int(cell_size * 0.85)
+    indicator_size = int(cell_size * 2.0)
     
     above_region = img[max(0, by - indicator_size):by, bx:bx + bw]
     left_region = img[by:by + bh, max(0, bx - indicator_size):bx]
