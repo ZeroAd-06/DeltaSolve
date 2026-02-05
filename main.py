@@ -3,7 +3,7 @@ import time
 import threading
 import pyautogui # type: ignore
 from pathlib import Path
-from PySide6.QtWidgets import QApplication, QWidget, QPushButton, QVBoxLayout, QLabel, QCheckBox
+from PySide6.QtWidgets import QApplication, QWidget, QPushButton, QVBoxLayout, QLabel, QCheckBox, QHBoxLayout
 from PySide6.QtCore import Qt, QTimer, Signal, QObject
 from PySide6.QtGui import QFont, QColor, QPalette
 
@@ -57,19 +57,16 @@ class SolverWorker(QObject):
             requirements = detect_color_requirements(img_path, grid_info)
             pieces = detect_all_pieces(img_path)
 
-            # Map requirements for solver (YAML had them swapped, but detector returns correctly?
-            # Let's assume detector returns valid {'row': [...], 'col': [...]} format
-            # Our solver expects: requirements[color] = {'row': [counts...], 'col': [counts...]}
-            
-            # Remap detected keys ('request_per_row/col') to solver keys ('row/col')
-            # User confirmed swapping is needed:
-            # 'request_per_col' (from left) -> solver 'row'
-            # 'request_per_row' (from above) -> solver 'col'
+            # Map requirements for solver
+            # After fixing color_requirement_detector, it now returns:
+            # 'request_per_row': requirements for each row (from left indicators)
+            # 'request_per_col': requirements for each column (from above indicators)
+            # Solver expects: requirements[color] = {'row': [...], 'col': [...]}
             solver_requirements = {}
             for color, reqs in requirements.items():
                 solver_requirements[color] = {
-                    'row': reqs['request_per_col'],
-                    'col': reqs['request_per_row']
+                    'row': reqs['request_per_row'],  # No swap needed anymore
+                    'col': reqs['request_per_col']
                 }
 
             self.progress_update.emit("正在求解...")
@@ -163,8 +160,8 @@ class OverlayWindow(QWidget):
         # Styles
         self.setStyleSheet("""
             QWidget#container {
-                background-color: rgba(0, 0, 0, 180);
-                border-radius: 8px;
+                background-color: rgba(114, 112, 109, 200); /* #72706d */
+                border-radius: 0px;
                 border: 1px solid rgba(255, 255, 255, 50);
             }
             QLabel {
@@ -178,7 +175,7 @@ class OverlayWindow(QWidget):
                 color: white;
                 border: none;
                 border-radius: 4px;
-                padding: 6px;
+                padding: 4px;
                 font-size: 13px;
                 font-weight: bold;
             }
@@ -200,22 +197,29 @@ class OverlayWindow(QWidget):
         self.main_layout.addWidget(self.container)
         
         self.layout = QVBoxLayout(self.container)
-        self.layout.setContentsMargins(15, 10, 15, 10)
-        self.layout.setSpacing(8)
+        self.layout.setContentsMargins(2, 2, 2, 2)
+        self.layout.setSpacing(2)
 
         # UI Elements
         self.status = QLabel("检测中小游戏...")
         self.status.setAlignment(Qt.AlignCenter)
+        self.status.hide() # Hidden by default, shown when solving
         self.layout.addWidget(self.status)
+        
+        # Button + Checkbox Layout
+        self.btn_layout = QHBoxLayout()
         
         self.btn_solve = QPushButton("自动求解")
         self.btn_solve.setCursor(Qt.PointingHandCursor)
         self.btn_solve.clicked.connect(self.start_cleanup_countdown)
-        self.layout.addWidget(self.btn_solve)
+        self.btn_layout.addWidget(self.btn_solve)
         
-        self.cb_auto = QCheckBox("下次自动激活")
+        self.cb_auto = QCheckBox("自动")
+        self.cb_auto.setToolTip("下次自动激活")
         self.cb_auto.stateChanged.connect(self.on_cb_auto_changed)
-        self.layout.addWidget(self.cb_auto)
+        self.btn_layout.addWidget(self.cb_auto)
+        
+        self.layout.addLayout(self.btn_layout)
         
         self.cancel_label = QLabel("点击以取消") # Shown during countdown
         self.cancel_label.setAlignment(Qt.AlignCenter)
@@ -237,15 +241,16 @@ class OverlayWindow(QWidget):
         # Right margin: unit * 2.65
         # Top margin: unit * 0.7
         # Width: unit * 2.183
-        # Height: unit * 0.3583 * X (height is dynamic based on content, but width is fixed)
+        # Height: unit * 0.3583
         
         win_w = int(unit * 2.183)
-        # win_h = int(unit * 0.3583 * 4) # approx
+        win_h = int(unit * 0.3583)
         
-        x = w - int(unit * 2.65) - win_w
+        x = w - int(unit * 2.65)
         y = int(unit * 0.7)
         
-        self.setGeometry(x, y, win_w, self.height()) # Keep auto height
+        self.setGeometry(x, y, win_w, win_h)
+        self.setFixedSize(win_w, win_h)
 
     def monitor_loop(self):
         if self.is_solving:
@@ -262,8 +267,10 @@ class OverlayWindow(QWidget):
             if self.isHidden():
                 self.show()
                 self.update_position()
-                self.status.setText("发现小游戏")
+                # self.status.setText("发现小游戏") # Removed as requested
+                self.status.hide() 
                 self.btn_solve.show()
+                self.cb_auto.show()
                 
                 if self.auto_solve_active:
                     self.start_cleanup_countdown()
@@ -276,12 +283,16 @@ class OverlayWindow(QWidget):
         if self.is_solving: return
         
         self.is_solving = True
+        
+        # Clear layout for solving state
         self.btn_solve.hide()
         self.cb_auto.hide()
+        
+        self.status.show() 
         self.cancel_label.show()
         
         self.countdown_val = 3
-        self.status.setText(f"即将在 {self.countdown_val} 秒后开始求解")
+        self.status.setText(f"{self.countdown_val}秒后求解")
         
         self.countdown_timer = QTimer(self)
         self.countdown_timer.timeout.connect(self.countdown_tick)
@@ -290,14 +301,14 @@ class OverlayWindow(QWidget):
     def countdown_tick(self):
         self.countdown_val -= 1
         if self.countdown_val > 0:
-            self.status.setText(f"即将在 {self.countdown_val} 秒后开始求解")
+            self.status.setText(f"{self.countdown_val}秒后求解")
         else:
             self.countdown_timer.stop()
             self.cancel_label.hide()
             self.start_solving()
 
     def start_solving(self):
-        self.status.setText("正在求解 请不要移动鼠标")
+        self.status.setText("求解中...")
         thread = threading.Thread(target=self.worker.run)
         thread.daemon = True
         thread.start()
@@ -312,6 +323,7 @@ class OverlayWindow(QWidget):
             QTimer.singleShot(2000, self.finish_sequence)
         else:
             self.is_solving = False
+            self.status.hide()
             self.btn_solve.show()
             self.cb_auto.show()
 
@@ -326,6 +338,7 @@ class OverlayWindow(QWidget):
         self.btn_solve.show()
         self.cb_auto.show()
         self.status.setText("检测中小游戏...")
+        self.status.hide()
         
         # Pause monitoring for 5 seconds
         self.monitor_timer.stop()
@@ -342,7 +355,8 @@ class OverlayWindow(QWidget):
             self.btn_solve.show()
             self.cb_auto.show()
             self.cancel_label.hide()
-            self.status.setText("已取消")
+            self.status.hide()
+            # self.status.setText("已取消")
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

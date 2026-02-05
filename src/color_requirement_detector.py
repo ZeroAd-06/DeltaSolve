@@ -89,8 +89,8 @@ def detect_color_requirements(
         # Only include colors that have at least one indicator
         if sum(col_counts) > 0 or sum(row_counts) > 0:
             results[color_name] = {
-                'request_per_row': col_counts,  # above region shows row requirements
-                'request_per_col': row_counts,  # left region shows column requirements
+                'request_per_row': row_counts,  # left region shows requirements per row
+                'request_per_col': col_counts,  # above region shows requirements per column
             }
     
     return results

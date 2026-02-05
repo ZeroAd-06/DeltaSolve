@@ -57,9 +57,14 @@ def detect_piece_color(piece_img: np.ndarray) -> str:
 
 def _find_cell_size(edge_lengths: List[int]) -> int:
     """Find the smallest cell unit from edge lengths."""
-    edges = [e for e in edge_lengths if e > 10]
+    # Filter out small noise edges. 
+    # Sidebar pieces are small (approx 27px cell size), but edges < 15 are likely noise.
+    edges = [e for e in edge_lengths if e > 15]
     if not edges:
         return 1
+    
+    # Use simplest approach: the smallest valid edge is usually the cell size.
+    # (e.g. for a 1x4 piece, edges are 1x and 4x. min is 1x).
     return int(round(min(edges)))
 
 
@@ -81,7 +86,7 @@ def detect_piece_shape(piece_img: np.ndarray) -> List[List[int]]:
     
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not contours:
-        return [[1]]
+        return [[1]], (0, 0), 1  # Return default shape with offset and cell_size
     
     cnt = max(contours, key=cv2.contourArea)
     bx, by, bw, bh = cv2.boundingRect(cnt)
@@ -97,7 +102,6 @@ def detect_piece_shape(piece_img: np.ndarray) -> List[List[int]]:
         return [[1, 1], [1, 1]], (bx, by), cell_size
     
     # Calculate edge lengths from polygon vertices
-    # ... (code matches previous step) ...
     points = [tuple(p[0]) for p in approx]
     edge_lengths = []
     
@@ -136,7 +140,8 @@ def detect_piece_shape(piece_img: np.ndarray) -> List[List[int]]:
             
             cell = mask[cy1:cy2, cx1:cx2]
             fill = np.sum(cell > 0) / cell.size if cell.size > 0 else 0
-            row_data.append(1 if fill > 0.3 else 0)
+            # Higher threshold to avoid noise/shadows counting as cells
+            row_data.append(1 if fill > 0.5 else 0)
         shape.append(row_data)
     
     return shape, (bx, by), cell_size

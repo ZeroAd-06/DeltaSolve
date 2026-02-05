@@ -50,12 +50,12 @@ def detect_grid(image_path: str) -> Optional[GridInfo]:
     upper = CORNER_MARK_COLOR + CORNER_MARK_TOLERANCE
     mask = cv2.inRange(img, lower, upper)
     
-    # Apply ROI to focus on the game area - stricter region
-    # The grid is typically in the center-left area
-    roi_x1 = int(width * 0.3)
-    roi_x2 = int(width * 0.65)
-    roi_y1 = int(height * 0.2)
-    roi_y2 = int(height * 0.82)
+    # Apply ROI to focus on the game area - expanded region for larger grids
+    # The grid can appear in various positions, so use a wider search area
+    roi_x1 = int(width * 0.2)   # Expanded from 0.3
+    roi_x2 = int(width * 0.75)  # Expanded from 0.65
+    roi_y1 = int(height * 0.1)  # Expanded from 0.2
+    roi_y2 = int(height * 0.9)  # Expanded from 0.82
     
     roi_mask = np.zeros_like(mask)
     roi_mask[roi_y1:roi_y2, roi_x1:roi_x2] = 255
