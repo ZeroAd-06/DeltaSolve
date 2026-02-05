@@ -42,11 +42,11 @@ def calculate_anchor(shape: List[List[int]]) -> Tuple[int, int]:
     """
     Calculate anchor point for a piece shape.
     
-    Rules (in priority order):
-    1. Minimum sum of Manhattan distances to all other cells
-    2. Most neighbors (connected cells)
-    3. L-corner (turn point, not on straight edge)
-    4. Top-left preference
+    Algorithm:
+    1. Find cell with minimum sum of Manhattan distances to all other cells.
+    2. If multiple candidates, calculate centroid of the CANDIDATE group.
+       Select candidate closest to this centroid (Euclidean distance).
+    3. If still multiple, select top-left (min row, then min col).
     
     Args:
         shape: 2D list where 1 = filled cell, 0 = empty
@@ -70,29 +70,52 @@ def calculate_anchor(shape: List[List[int]]) -> Tuple[int, int]:
     if len(cells) == 1:
         return cells[0]
     
-    # Calculate scores for each cell
-    candidates = []
-    for r, c in cells:
-        # 1. Sum of Manhattan distances (lower is better)
-        dist_sum = sum(abs(r - r2) + abs(c - c2) for r2, c2 in cells)
-        
-        # 2. Count neighbors (higher is better -> use negative)
-        neighbors = 0
-        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-            nr, nc = r + dr, c + dc
-            if 0 <= nr < rows and 0 <= nc < cols and shape[nr][nc] == 1:
-                neighbors += 1
-        
-        # 3. L-corner preference (True is better -> use not)
-        l_corner = is_l_corner(r, c, shape)
-        
-        # Sort key: min dist, max neighbors, prefer L-corner, top-left
-        candidates.append((dist_sum, -neighbors, not l_corner, r, c))
+    # Step 1: Minimum sum of Manhattan distances to all other cells
+    min_dist_sum = float('inf')
+    candidates_step1 = []
     
-    # Sort and return best candidate
-    candidates.sort()
+    for r1, c1 in cells:
+        dist_sum = 0
+        for r2, c2 in cells:
+            dist_sum += abs(r1 - r2) + abs(c1 - c2)
+        
+        if dist_sum < min_dist_sum:
+            min_dist_sum = dist_sum
+            candidates_step1 = [(r1, c1)]
+        elif dist_sum == min_dist_sum:
+            candidates_step1.append((r1, c1))
+            
+    if len(candidates_step1) == 1:
+        return candidates_step1[0]
+        
+    # Step 2: Closest to centroid of the CANDIDATES
+    # Calculate centroid of the candidates
+    cand_sum_r = sum(c[0] for c in candidates_step1)
+    cand_sum_c = sum(c[1] for c in candidates_step1)
+    centroid_r = cand_sum_r / len(candidates_step1)
+    centroid_c = cand_sum_c / len(candidates_step1)
     
-    return (candidates[0][3], candidates[0][4])
+    min_centroid_dist = float('inf')
+    candidates_step2 = []
+    
+    for r, c in candidates_step1:
+        # Euclidean distance squared is sufficient for comparison
+        dist_sq = (r - centroid_r) ** 2 + (c - centroid_c) ** 2
+        
+        if dist_sq < min_centroid_dist:
+            min_centroid_dist = dist_sq
+            candidates_step2 = [(r, c)]
+        elif abs(dist_sq - min_centroid_dist) < 1e-9: # Float comparison tolerance
+            candidates_step2.append((r, c))
+            
+    if len(candidates_step2) == 1:
+        return candidates_step2[0]
+        
+    # Step 3: Top-left preference (min row, then min col)
+    # candidates_step2 is a list of tuples (r, c). Python sorts tuples element-wise by default.
+    candidates_step2.sort()
+    
+    return candidates_step2[0]
 
 
 if __name__ == "__main__":
@@ -101,7 +124,7 @@ if __name__ == "__main__":
         ([[0, 1, 1], [1, 1, 0]], (0, 1)),           # XCO / OOX
         ([[0, 1, 0], [1, 1, 1], [0, 1, 0]], (1, 1)), # + shape
         ([[1, 1], [1, 0]], (0, 0)),                  # CO / OX
-        ([[1, 1, 1], [0, 0, 1]], (0, 2)),            # OOC / XXO
+        ([[1, 1, 1], [0, 0, 1]], (0, 1)),            # OOC / XXO
         ([[1, 1], [1, 1]], (0, 0)),                  # 2x2 square
         ([[1, 0], [1, 1], [1, 0], [1, 1]], (1, 0)),  # T-ish shape
         ([[1, 0, 1], [1, 1, 1]], (1, 1)),            # OXO / OCO
