@@ -15,3 +15,8 @@ dependencies = [
     "pyyaml>=6.0.3",
     "winsdk>=1.0.0b10",
 ]
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.18.0",
+]
