@@ -1,56 +1,71 @@
-# DeltaSolve
+# DeltaSolve (Endfield Circuit Solver / 终末地电路模块求解器)
 
-**DeltaSolve** 是一个针对 **《明日方舟：终末地》** (Arknights: Endfield) 中 **“源石电路模块”** (Source Circuit Module) 小游戏（常见于Delta型维修机器人）的智能自动化求解器。
+一个为《明日方舟：终末地》设计的自动化工具，专门用于解决“源石电路模块”拼图。基于计算机视觉实时检测游戏状态，并自动执行最优解。
 
-它利用计算机视觉技术 (OpenCV) 从屏幕实时检测游戏状态，并使用高效的回溯算法寻找最优解，最后通过模拟鼠标操作自动完成拼图。
+## 特性
 
-## 主要功能 (Key Features)
+- **智能求解算法**:
+  - 内置高效回溯算法，能够在毫秒级计算出复杂拼图的解决方案。
+  - 支持处理旋转、多颜色约束及连通性检查。
+- **实时识别**: 使用 OCR 和图像匹配技术，实时检测游戏内的网格、预填方块和待选碎片。
+- **自动化操作**: 计算完成后，自动接管鼠标进行拖拽和旋转操作，解放双手。
+- **用户友好**:
+  - 非侵入式 PySide6 悬浮窗，仅在检测到游戏时激活。
+  - 一键启动/暂停，实时状态反馈。
 
-- **实时检测**: 自动通过 OCR 和形状分析识别游戏网格、预填方块、颜色需求以及底部的拼图碎片。
-- **智能求解**: 内置高效回溯算法，支持处理碎片旋转和复杂的行列颜色数量约束。
-- **自动执行**: 计算出方案后，自动控制鼠标拖拽并旋转碎片到正确位置。
-- **悬浮界面**: 非侵入式的 PySide6 悬浮窗，仅在检测到游戏界面时显示，提供状态监控和一键求解功能。
+## 快速开始
 
-## 环境要求 (Prerequisites)
+1.  **下载**: 前往 [Releases 页面](https://github.com/ZeroAd-06/DeltaSolve/releases) 下载最新的发行版文件。
+2.  **运行**: 直接运行 `DeltaSolve.exe`。
+3.  **开始使用**:
+    - 启动《明日方舟：终末地》并进入“源石电路模块”界面。
+    - 程序会自动识别游戏窗口并显示悬浮窗。
+    - 点击悬浮窗上的 **“自动求解”** 开始运行。
+    - 程序将自动扫描盘面、计算路径并执行操作。
 
-- **Python 3.10+**
-- **依赖库**:
-    - `PySide6` (UI界面)
-    - `opencv-python` (计算机视觉)
-    - `pyautogui` (自动化控制)
-    - `numpy` (数理计算/图像处理)
-    - `pyyaml` (配置/调试)
-    - `pillow` (图像处理)
+## 赤石模式
 
-## 安装与使用 (Installation & Usage)
+本项目参加了[籽岷](https://space.bilibili.com/686127)和[魔法zc目录](https://space.bilibili.com/13164144)的[终末地赤石科技大赛](https://www.bilibili.com/video/BV17E6qBTEyp/)。
 
-1.  **安装依赖**:
-    确保已安装 Python，然后在终端运行：
+要体验它的赤石模式的话，只需要使用`-meme`参数运行，或者使用发行版中附带的快捷方式即可。体验穷举的快乐吧！
+
+## 从源码运行
+
+1.  克隆本仓库:
     ```bash
-    pip install PySide6 opencv-python pyautogui numpy pyyaml pillow
-    # 如果使用 uv 或 poetry 等虚拟环境管理工具，请同步您的环境。
+    git clone https://github.com/ZeroAd-06/DeltaSolve.git
+    ```
+2.  安装依赖:
+    ```bash
+    # 安装 uv (如果尚未安装)
+    pip install uv
+
+    # 同步项目依赖
+    uv sync
+    ```
+3.  运行主程序:
+    ```bash
+    uv run main.py
     ```
 
-2.  **运行程序**:
-    ```bash
-    python main.py
-    ```
+## 打包构建
 
-3.  **使用说明**:
-    1.  启动《明日方舟：终末地》并进入“源石电路模块”小游戏界面。
-    2.  运行 `main.py`。当检测到游戏界面时，屏幕上会出现一个状态悬浮窗。
-    3.  点击悬浮窗上的 **“自动求解”** 按钮。
-    4.  **注意**: 程序开始操作鼠标时，请**不要移动鼠标**，以免干扰自动化执行。
+本项目包含 PyInstaller 配置，您可以自行打包为可执行文件：
 
-## 项目结构 (Project Structure)
+```bash
+pyinstaller Deltasolve.spec
+```
 
-- `src/`: 核心逻辑模块
-    - `solver.py`: 拼图求解算法 (Backtracking)
-    - `*_detector.py`: 视觉识别模块 (网格、需求、碎片检测)
-    - `automation.py`: 鼠标自动化控制
-    - `window_capture.py`: 屏幕截图工具
-- `main.py`: 程序入口及悬浮窗 UI 逻辑
+打包完成后，可执行文件位于 `dist/` 目录下。
 
-## 免责声明 (Disclaimer)
+## 注意
 
-本工具仅供学习和教育目的使用，请合理使用。
+*   **鼠标干扰**: 程序执行自动化操作时，请**不要移动鼠标**，以免导致拖拽失败。
+*   **分辨率支持**: 目前适配主流分辨率。如果遇到识别不准，请确保游戏窗口未被遮挡，或者发 issue 给我。
+
+## 许可证 & 致谢
+
+本项目使用 MIT 许可证，但是 assets/meme 文件夹内的文件可能不属于本项目，不适用许可证，请注意。
+
+感谢 **[Google Material Symbols](https://fonts.google.com/icons)**: 本项目使用的图标资源。在 `Apache License 2.0` 下使用。
+---
