@@ -1,0 +1,26 @@
+default_phrase: 这么弱？！
+
+phrases:
+  - condition:
+      min: 1
+      max: 10
+    output: "有点弱，，，"
+  - condition:
+      min: 11
+      max: 20
+    output: "有点强，，，"
+  - condition:
+      min: 21
+      max: 30
+    output: "这么强？！"
+  - condition:
+      min: 31
+      max: 40
+    output: "！？强强？！"
+  - condition:
+      min: 41
+      max: 324
+    output: "！？虽？！"
+  - condition:
+      min: 325
+    output: "刻意，怎还言周"
