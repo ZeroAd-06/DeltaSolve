@@ -42,6 +42,8 @@ from meme_solver import MemeSolverWorker
 import ctypes
 
 
+
+
 def get_resource_path(relative_path):
     """ Get absolute path to resource, works for dev and for PyInstaller """
     try:
@@ -80,8 +82,13 @@ class SolverWorker(QObject):
     """Worker for running solver logic in background"""
     finished = Signal(bool, str)
     progress_update = Signal(str)
+    
+    def __init__(self, debug_mode=False):
+        super().__init__()
+        self.debug_mode = debug_mode
 
     def run(self):
+
         try:
             self.progress_update.emit("正在截图...")
             img_path = "temp_solve.png"
@@ -164,7 +171,10 @@ class SolverWorker(QObject):
                 dst_y = grid_y + (anchor_r + 0.5) * grid_cell_size
                 
                 # 4. Perform Drag
-                drag_and_rotate(src_x, src_y, dst_x, dst_y, rotation)
+                is_last_step = (step == solutions[-1])
+                should_prevent = (self.debug_mode and is_last_step)
+                
+                drag_and_rotate(src_x, src_y, dst_x, dst_y, rotation, prevent_drop=should_prevent)
                 time.sleep(0.1)
 
             self.finished.emit(True, "完成")
@@ -289,9 +299,10 @@ class MemeEffectWindow(QWidget):
 
 
 class OverlayWindow(QWidget):
-    def __init__(self, meme_mode=False):
+    def __init__(self, meme_mode=False, debug_mode=False):
         super().__init__()
         self.meme_mode = meme_mode
+        self.debug_mode = debug_mode
         self.setWindowFlags(Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
         
@@ -314,13 +325,13 @@ class OverlayWindow(QWidget):
         # Worker
         if self.meme_mode:
             assets_dir = get_resource_path('assets')
-            self.worker = MemeSolverWorker(assets_dir)
+            self.worker = MemeSolverWorker(assets_dir, debug_mode=self.debug_mode)
             self.worker.meme_attempt_update.connect(self.on_meme_attempt)
             self.worker.meme_phrase_update.connect(self.on_meme_phrase)
             self.worker.request_audio_fail.connect(self.play_fail_sound)
             self.worker.request_overlay_fail.connect(self.show_fail_overlay)
         else:
-            self.worker = SolverWorker()
+            self.worker = SolverWorker(debug_mode=self.debug_mode)
             
         self.worker.progress_update.connect(self.update_status)
         self.worker.finished.connect(self.on_solve_finished)
@@ -639,6 +650,7 @@ if __name__ == "__main__":
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     
     meme_mode = "-meme" in sys.argv
+    debug_mode = "-debug" in sys.argv
     app = QApplication(sys.argv)
     
     # System Tray Icon
@@ -677,7 +689,7 @@ if __name__ == "__main__":
     tray_icon.setContextMenu(menu)
     tray_icon.show()
     
-    window = OverlayWindow(meme_mode=meme_mode)
+    window = OverlayWindow(meme_mode=meme_mode, debug_mode=debug_mode)
     
     # Optional: Click tray icon to show/hide
     def on_tray_activated(reason):

@@ -21,7 +21,10 @@ from piece_detector import detect_pieces
 from piece_shape_detector import detect_all_pieces
 from grid_detector import detect_grid
 from block_detector import detect_prefilled_blocks
+from block_detector import detect_prefilled_blocks
 from color_requirement_detector import detect_color_requirements
+
+
 
 class MemeSolverWorker(QObject):
     """
@@ -37,9 +40,10 @@ class MemeSolverWorker(QObject):
     request_audio_fail = Signal()     # Request main thread to play fail sound
     request_overlay_fail = Signal(tuple)   # Request main thread to show fail overlay at (x,y,w,h)
     
-    def __init__(self, assets_dir):
+    def __init__(self, assets_dir, debug_mode=False):
         super().__init__()
         self.assets_dir = assets_dir
+        self.debug_mode = debug_mode
         self.phrases_config = self._load_phrases()
         self.reset_handler = ResetHandler()
         self.max_random_attempts = 325
@@ -311,7 +315,18 @@ class MemeSolverWorker(QObject):
                          dst_x = grid_origin_x + (chosen_anchor[1] + 0.5) * grid_cell_size
                          dst_y = grid_origin_y + (chosen_anchor[0] + 0.5) * grid_cell_size
                          
-                         drag_and_rotate(src_x, src_y, dst_x, dst_y, chosen_rotation)
+                         # Check if this is a "Success" move (no failure detected)
+                         # In meme mode, if we reach here, we are about to execute a move.
+                         # If we are not failing, we might be winning?
+                         # Actually meme mode loops until failure or completion.
+                         # A "Success" is when we finish the loop without failure.
+                         # But here we are executing piece by piece.
+                         # If this is the LAST piece of the solution, we might be winning.
+                         
+                         is_last_piece = (step_idx == len(perfect_solution) - 1)
+                         should_prevent = (self.debug_mode and is_last_piece and not current_failure)
+                         
+                         drag_and_rotate(src_x, src_y, dst_x, dst_y, chosen_rotation, prevent_drop=should_prevent)
                          time.sleep(0.1)
 
                     if current_failure:

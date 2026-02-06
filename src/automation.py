@@ -60,7 +60,8 @@ def click_at(x, y):
 def drag_and_rotate(
     start_x, start_y, 
     end_x, end_y, 
-    rotations=0
+    rotations=0,
+    prevent_drop=False
 ):
     """
     Drag piece from start to end, and rotate while holding.
@@ -69,6 +70,7 @@ def drag_and_rotate(
         start_x, start_y: Piece center position (pickup point)
         end_x, end_y: Target anchor position (drop point)
         rotations: Number of 90-degree rotations (pressing 'r')
+        prevent_drop: If True, moves back to start before releasing (DEBUG)
     """
     # 1. Move to pickup
     move_mouse_smooth(start_x, start_y)
@@ -88,6 +90,12 @@ def drag_and_rotate(
         time.sleep(0.05)
         keyboard.release('r')
         time.sleep(0.2)
+        
+    if prevent_drop:
+        print("[DEBUG] Prevent Drop Active: Holding for 2s then returning...")
+        time.sleep(2.0)
+        move_mouse_smooth(start_x, start_y, duration=0.5)
+        time.sleep(ACTION_DELAY)
     
     # 5. Release
     mouse.release(Button.left)
